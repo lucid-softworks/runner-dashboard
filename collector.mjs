@@ -1,3 +1,5 @@
+import { cacheSampler } from './cache-health.mjs'
+const sampleCaches = cacheSampler()
 import { sampleQuota } from './quota.mjs'
 let quota
 import { createPrivateKey, sign } from 'node:crypto'
@@ -272,7 +274,7 @@ async function refresh(repo, full) {
     if (!j.pr && metadata['pr-' + repo + '-' + j.run]?.number)
       j.pr = metadata['pr-' + repo + '-' + j.run].number
   }
-  return { ts: Date.now(), jobs }
+  return { ts: Date.now(), jobs, cacheHealth: state[repo]?.cacheHealth }
 }
 let pass = 0
 for (;;) {
@@ -288,6 +290,8 @@ for (;;) {
   for (const [k, v] of Object.entries(metadata))
     if (v.ts < since()) delete metadata[k]
   save('metadata.json', metadata)
+  if (!quota || quota.remaining > 800)
+    await sampleCaches(actions, [state]).catch((e) => issue('lumen', e))
   if (quota) for (const row of Object.values(state)) row.quota = quota
   save('jobs.json', state)
   pass++
