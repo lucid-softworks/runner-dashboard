@@ -24,7 +24,7 @@ Only the monitoring machine serves HTML and stores the combined activity history
 
 - The controller publishes ../slots.json with a Unix millisecond timestamp ts, limit (0–2), blockedUntil and slots keyed by slot number. Each occupied slot supplies repo and numeric GitHub runner ID runner. The expected launchd labels are com.lucid-softworks.pulsar-ci for Tart and com.lucid-softworks.intel-ci for Fusion.
 - Tart uses ../tart and the VM names lucid-disposable-1 and lucid-disposable-2. Guest measurements come from the disposable worker process tree. Treat guest readings as untrusted estimates.
-- Fusion uses vmrun -T fusion list and reads the matching VMX files in ~/Virtual Machines.localized/ci/lucid-disposable-N.vmwarevm/lucid-disposable-N.vmx for N equal to 1 or 2. It reports guest OS, virtual CPUs and configured RAM. Guest CPU and job RSS are unavailable. This adapter has been tested with fixtures and still needs an Intel hardware check.
+- Fusion uses vmrun -T fusion list and reads the matching VMX files in ~/Virtual Machines.localized/ci/lucid-disposable-N.vmwarevm/lucid-disposable-N.vmx for N equal to 1 or 2. It reports guest OS, virtual CPUs and configured RAM. Guest CPU, worker RSS, peak RAM, swap and pressure use the same display as Tart when VMware Tools and the guest publisher are active. This adapter has been tested with fixtures and still needs an Intel hardware check.
 - The controller's jobs.json supplies GitHub metadata. The optional collector.mjs implements this contract for lucid-softworks/lumen and lucid-softworks/browser. Run it only on a trusted controller with its existing GitHub App files ../app-id and ../app.pem outside the checkout. It requests repository-scoped Actions read access. Set DRIVER=fusion for intel-macos and intel-linux, or configure RUNNER_LABELS as a comma-separated list. Use distinct eligible labels per host. The dashboard needs no GitHub credentials. The collector checks a bounded prefix of completed job logs for cache signals without saving log text.
 - The first connection can import existing telemetry.json. Subsequent history is stored under state/ on the central machine. Activity rolls over after 24 hours and measured peaks after seven days. Keep host names stable as they identify history files.
 
@@ -41,3 +41,17 @@ Run node build.mjs after editing template.html, model.js or app.js. The generate
 Synthetic jobs illustrate two connected machines. Quasar is a simulated source in this screenshot.
 
 ![Combined dashboard with Tart and Fusion hosts](docs/screenshots/after-1200-dark.png)
+
+## Fusion guest telemetry
+
+Build with `node build.mjs` on the central machine. Copy the generated `guest.sh` to `/usr/local/bin/runner-metrics` in each clean Fusion base image, mode 0755. Install VMware Tools for macOS or open-vm-tools and procps for Linux. Verify that the unprivileged runner user can publish GuestInfo values. Leave the host and network isolation settings intact.
+
+In the guest startup script, wrap the existing single-use runner launch. The publisher runs in the background until the disposable VM is destroyed. It needs no Node installation, credentials or network listener.
+
+```bash
+exec /usr/local/bin/runner-metrics --run ./run.sh "$@"
+```
+
+While a job is active, `runner-metrics --sample` prints the local measurements and `runner-metrics --once` publishes one sample. On the controller, use `vmrun -T fusion readVariable "$vmx" guestVar runnerMetrics` to confirm delivery. The wire fields are Unix seconds, worker-tree RSS in MiB, aggregate CPU percentage, used swap in MiB and pressure, separated by colons. Clock skew or sample age over 15 seconds invalidates the reading. Missing tools, idle workers and invalid messages leave gaps.
+
+The macOS payload uses the Tart sampling script. Linux uses the change in CPU counters over one second and shows the ten-second memory stall percentage from PSI where available. Guest reports are untrusted display data and never affect scheduling.

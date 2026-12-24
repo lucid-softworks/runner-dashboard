@@ -7,3 +7,9 @@ writeFileSync(
     () => read('model.js') + '\n' + read('app.js'),
   ),
 )
+import { macSample } from './memory.mjs'
+writeFileSync(
+  'guest.sh',
+  read('guest.sh.in').replace('# MAC_SAMPLE', () => macSample),
+  { mode: 0o755 },
+)

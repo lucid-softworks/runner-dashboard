@@ -138,37 +138,37 @@ function machine(slot, h, active, now) {
               ? 'A fresh VM starts on demand.'
               : 'See host health for capacity.') +
         '</small></div>') +
-    (vm && h.driver === 'fusion'
-      ? '<small>' +
+    (vm
+      ? '<div class="meters">' +
+        meter(
+          'Guest CPU',
+          u ? Math.min(100, Math.round(u.cpu / vm.cpu)) + '%' : '—',
+          line(vm.cpuLine, 100, '#8dbbff'),
+        ) +
+        meter(
+          'Job RAM',
+          gib(u?.rss),
+          line(vm.ramLine, vm.memory * 1024, '#62dfc1'),
+        ) +
+        '</div><small>' +
         Number(vm.cpu) +
         ' vCPU · ' +
         Number(vm.memory) +
-        ' GiB allocated · Guest metrics unavailable</small>'
-      : vm
-        ? '<div class="meters">' +
-          meter(
-            'Guest CPU',
-            u ? Math.min(100, Math.round(u.cpu / vm.cpu)) + '%' : '—',
-            line(vm.cpuLine, 100, '#8dbbff'),
-          ) +
-          meter(
-            'Job RAM',
-            gib(u?.rss),
-            line(vm.ramLine, vm.memory * 1024, '#62dfc1'),
-          ) +
-          '</div><small>' +
-          Number(vm.cpu) +
-          ' vCPU · ' +
-          Number(vm.memory) +
-          ' GiB allocated · Peak ' +
-          gib(vm.peak || null) +
-          ' · Swap ' +
-          gib(u?.swap) +
-          ' · ' +
-          ({ 1: 'Normal', 2: 'Elevated', 4: 'Critical' }[u?.level] ||
+        ' GiB allocated · Peak ' +
+        gib(vm.peak || null) +
+        ' · Swap ' +
+        gib(u?.swap) +
+        ' · ' +
+        (vm.os === 'Linux'
+          ? u?.psi != null
+            ? 'Memory stall ' + u.psi + '% (10s)'
+            : u
+              ? 'Pressure unavailable'
+              : 'Pending'
+          : { 1: 'Normal', 2: 'Elevated', 4: 'Critical' }[u?.level] ||
             'Pending') +
-          '</small>'
-        : '') +
+        '</small>'
+      : '') +
     '</article>'
   )
 }

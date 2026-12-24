@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { measure } from './memory.mjs'
+import { measure, fusionUsage } from './memory.mjs'
 
 export function settings(env) {
   const driver = env.DRIVER || 'tart'
@@ -54,6 +54,7 @@ export async function inventory(
   command,
   env = process.env,
   read = readFile,
+  usageFor = fusionUsage,
 ) {
   if (driver === 'tart') {
     const rows = JSON.parse(
@@ -79,12 +80,9 @@ export async function inventory(
   const root = resolve(
     env.FUSION_ROOT || join(homedir(), 'Virtual Machines.localized', 'ci'),
   )
-  const output = await command(
-    env.VMRUN || '/Applications/VMware Fusion.app/Contents/Public/vmrun',
-    '-T',
-    'fusion',
-    'list',
-  )
+  const vmrun =
+    env.VMRUN || '/Applications/VMware Fusion.app/Contents/Public/vmrun'
+  const output = await command(vmrun, '-T', 'fusion', 'list')
   if (!/^Total running VMs: *[0-9]+/i.test(output.trim()))
     throw Error('Invalid Fusion inventory')
   const paths = new Set(output.trim().split(/\r?\n/).slice(1))
@@ -94,9 +92,15 @@ export async function inventory(
       const path = join(root, Name + '.vmwarevm', Name + '.vmx')
       if (!paths.has(path)) return []
       return [
-        read(path, 'utf8').then((text) => {
+        read(path, 'utf8').then(async (text) => {
           const info = fusionInfo(text)
-          return { Name, info, os: info.os, usage: null, identity: path }
+          return {
+            Name,
+            info,
+            os: info.os,
+            usage: await usageFor(vmrun, path, info.os),
+            identity: path,
+          }
         }),
       ]
     }),

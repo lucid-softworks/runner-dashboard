@@ -35,11 +35,13 @@ test('Fusion reads only expected slot files, with mixed guests and paths contain
     cmd,
     { FUSION_ROOT: root, VMRUN: 'vmrun' },
     read,
+    async (_cmd, path) =>
+      path === file(1) ? { cpu: 90, rss: 768, swap: 0, level: 1 } : null,
   )
   assert.deepEqual(
     vms.map((v) => [v.os, v.info.Memory, v.info.CPU, v.usage]),
     [
-      ['macOS', 10240, 3, null],
+      ['macOS', 10240, 3, { cpu: 90, rss: 768, swap: 0, level: 1 }],
       ['Linux', 10240, 3, null],
     ],
   )
@@ -156,6 +158,10 @@ test('both machines and both queues render together', () => {
         {
           name: 'lucid-disposable-1',
           os: i ? 'Linux' : 'macOS',
+          usage: i ? { cpu: 120, rss: 1024, swap: 1, psi: 2.5 } : null,
+          peak: 1024,
+          cpuLine: [10, 40],
+          ramLine: [300, 1024],
           cpu: 3,
           memory: 8,
         },
@@ -192,7 +198,7 @@ test('both machines and both queues render together', () => {
   )
   assert.match(
     elements.machines.innerHTML,
-    /Pulsar.*Quasar.*Linux.*Guest metrics unavailable/,
+    /Pulsar.*Quasar.*Linux.*Guest CPU.*Job RAM.*Memory stall 2[.]5%/,
   )
   assert.match(elements.queue.innerHTML, /job 0.*Pulsar.*job 1.*Quasar/)
   assert.equal(elements.waiting.textContent, '2 waiting')
