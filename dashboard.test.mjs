@@ -1,6 +1,7 @@
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mount } from './ui-fixture.mjs'
-import { estimate, summarize, activity } from './model.js'
+import { estimate, summarize, activity, category } from './src/model.js'
 import { parseEvents } from './events.mjs'
 const now = Date.now()
 const running = {
@@ -194,3 +195,9 @@ assert.match(ui.text(), /HTTP 403/)
 await ui.click('[aria-label="Error type"] button:nth-child(2)')
 assert.doesNotMatch(ui.text(), /Worker exited/)
 ui.window.close()
+
+test('pooled and legacy Intel jobs share timing history', () => {
+  for (const label of ['lucid-macos-x64', 'quasar-macos', 'intel-macos'])
+    assert.equal(category({ name: 'test (' + label + ')' }), 'Intel tests')
+  assert.equal(category({ name: 'test (lucid-macos-arm64)' }), 'Tests')
+})

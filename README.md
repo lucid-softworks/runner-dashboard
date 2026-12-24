@@ -4,7 +4,7 @@ One read-only dashboard for disposable GitHub Actions runners on Apple Silicon (
 
 ## Run centrally
 
-Use Node.js 24 and an OpenSSH client on the monitoring machine. The React UI uses StyleX and Vite. Install build dependencies with npm on this machine only.
+Use Node.js 24 and an OpenSSH client on the monitoring machine. The React UI in `src/` uses StyleX and Vite. Install build dependencies with npm on this machine only.
 
 ```sh
 cp .env.example .env
@@ -25,7 +25,7 @@ Only the monitoring machine serves HTML and stores the combined activity history
 - The controller publishes ../slots.json with a Unix millisecond timestamp ts, limit (0–2), blockedUntil and slots keyed by slot number. Each occupied slot supplies repo and numeric GitHub runner ID runner. The expected launchd labels are com.lucid-softworks.pulsar-ci for Tart and com.lucid-softworks.intel-ci for Fusion.
 - Tart uses ../tart and the VM names lucid-disposable-1 and lucid-disposable-2. Guest measurements come from the disposable worker process tree. Treat guest readings as untrusted estimates.
 - Fusion uses vmrun -T fusion list and reads the matching VMX files in ~/Virtual Machines.localized/ci/lucid-disposable-N.vmwarevm/lucid-disposable-N.vmx for N equal to 1 or 2. It reports guest OS, virtual CPUs and configured RAM. Guest CPU, worker RSS, peak RAM, swap and pressure use the same display as Tart when VMware Tools and the guest publisher are active. This adapter has been tested with fixtures and still needs an Intel hardware check.
-- The controller's jobs.json supplies GitHub metadata. The optional collector.mjs implements this contract for lucid-softworks/lumen and lucid-softworks/browser. Run it only on a trusted controller with its existing GitHub App files ../app-id and ../app.pem outside the checkout. It requests repository-scoped Actions read access. Set DRIVER=fusion for intel-macos and intel-linux, or configure RUNNER_LABELS as a comma-separated list. Use distinct eligible labels per host. The dashboard needs no GitHub credentials. The collector checks a bounded prefix of completed job logs for cache signals without saving log text.
+- The controller's jobs.json supplies GitHub metadata. The optional collector.mjs implements this contract for lucid-softworks/lumen and lucid-softworks/browser. Run it only on a trusted controller with its existing GitHub App files ../app-id and ../app.pem outside the checkout. It requests repository-scoped Actions read access. Tart collects `lucid-macos-arm64`. Set `DRIVER=fusion` for `lucid-macos-x64` and `lucid-linux-x64`. Both drivers also recognize legacy host labels. Override the defaults with a comma-separated `RUNNER_LABELS` list. Use one scheduler per pool until schedulers coordinate job assignments. The dashboard needs no GitHub credentials. The collector checks a bounded prefix of completed job logs for cache signals without saving log text.
 - The first connection can import existing telemetry.json. Subsequent history is stored under state/ on the central machine. Activity rolls over after 24 hours and measured peaks after seven days. Keep host names stable as they identify history files.
 
 ## Reading the page

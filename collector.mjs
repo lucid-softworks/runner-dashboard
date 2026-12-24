@@ -168,7 +168,9 @@ const known = new Map()
 async function refresh(repo, full) {
   const files =
     repo === 'lumen'
-      ? ['jit.yml']
+      ? driver === 'fusion'
+        ? ['jit.yml', 'nightly.yml', 'release.yml']
+        : ['jit.yml']
       : driver === 'fusion'
         ? ['desktop.yml', 'ci.yml']
         : ['desktop.yml']

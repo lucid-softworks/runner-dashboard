@@ -1,6 +1,8 @@
 const hour = 3600000
 function category(j) {
-  if (/test-intel|test \((?:intel|quasar)-macos/i.test(j.name))
+  if (
+    /test-intel|test \((?:(?:intel|quasar)-macos|lucid-macos-x64)/i.test(j.name)
+  )
     return 'Intel tests'
   if (/package/i.test(j.name)) return 'Packaging'
   if (/build-intel/i.test(j.name)) return 'Intel build'

@@ -51,10 +51,14 @@ test('Fusion reads only expected slot files, with mixed guests and paths contain
     /inventory/,
   )
 })
-test('Tart ignores unrelated VMs and preserves existing defaults', async () => {
+test('Tart ignores unrelated VMs and both drivers recognize pooled and legacy labels', async () => {
   assert.equal(settings({}).driver, 'tart')
   assert.throws(() => settings({ DRIVER: 'other' }))
+  assert.deepEqual(settings({}).labels, ['lucid-macos-arm64', 'pulsar-macos'])
   assert.deepEqual(settings({ DRIVER: 'fusion' }).labels, [
+    'lucid-macos-x64',
+    'lucid-linux-x64',
+    'quasar-macos',
     'intel-macos',
     'intel-linux',
   ])
@@ -78,7 +82,7 @@ test('one response includes unavailable hosts and omits connection details', () 
   assert.throws(() => fleet(sources.replace('a.local', '-oProxyCommand=x')))
   assert.throws(() => fleet(sources.replace('Mini', 'Pulsar')))
 })
-import { combine } from './model.js'
+import { combine } from './src/model.js'
 test('fleet deduplicates jobs, retains per-runner peaks and estimates from eligible host only', () => {
   const now = Date.now()
   const source = (name, id, duration) => ({

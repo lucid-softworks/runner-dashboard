@@ -8,7 +8,9 @@ export function settings(env) {
   if (!['tart', 'fusion'].includes(driver)) throw Error('Invalid DRIVER')
   const labels = (
     env.RUNNER_LABELS ||
-    (driver === 'fusion' ? 'intel-macos,intel-linux' : 'pulsar-macos')
+    (driver === 'fusion'
+      ? 'lucid-macos-x64,lucid-linux-x64,quasar-macos,intel-macos,intel-linux'
+      : 'lucid-macos-arm64,pulsar-macos')
   )
     .split(',')
     .map((x) => x.trim())
