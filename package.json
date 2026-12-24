@@ -1,0 +1,24 @@
+{
+  "name": "runner-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node build.mjs",
+    "test": "npm run build && node --test *.test.mjs",
+    "start": "node dashboard.mjs"
+  },
+  "dependencies": {
+    "@stylexjs/stylex": "^0.19.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@stylexjs/unplugin": "^0.19.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

@@ -1,0 +1,72 @@
+#!/bin/bash
+# Run as the unprivileged runner user, alongside the single-use runner.
+export LC_ALL=C
+set -o pipefail
+mac_sample() {
+# MAC_SAMPLE
+}
+linux_sample() {
+  # ps %cpu on Linux averages the process lifetime. Use a one-second
+  # /proc/stat delta instead, in the same aggregate CPU units as macOS.
+  local before after
+  before=$(head -1 /proc/stat) || return 1
+  sleep 1
+  after=$(head -1 /proc/stat) || return 1
+  ps -axo pid=,ppid=,rss=,comm= | awk '
+    {parent[$1]=$2;rss[$1]=$3;if($4=="Runner.Worker")root=$1}
+    END{
+      if(!root)exit 1
+      for(pid in rss){
+        p=pid
+        for(i=0;i<64 && p>1;i++){
+          if(p==root){sum+=rss[pid];break}
+          p=parent[p]
+        }
+      }
+      print int(sum/1024)
+    }' || return 1
+  awk -v a="$before" -v b="$after" -v n="$(getconf _NPROCESSORS_ONLN)" 'BEGIN{
+    split(a,x);split(b,y)
+    for(i=2;i<=9;i++)total+=y[i]-x[i]
+    if(total<=0)exit 1
+    print int(100*n*(total-(y[5]-x[5])-(y[6]-x[6]))/total)
+  }' || return 1
+  awk '/^SwapTotal:/{s=$2}/^SwapFree:/{print int((s-$2)/1024)}' /proc/meminfo
+  if [ -r /proc/pressure/memory ]; then
+    awk '$1=="some"{sub(/avg10=/,"",$2);print int(100*$2+0.5)}' /proc/pressure/memory
+  else
+    echo -
+  fi
+}
+case "$(uname -s)" in
+  Darwin) sample=mac_sample; delay=5 ;;
+  Linux) sample=linux_sample; delay=4 ;;
+  *) exit 1 ;;
+esac
+if [ "$1" = --sample ]; then "$sample"; exit; fi
+if [ "$1" = --run ]; then
+  shift
+  [ "$#" -gt 0 ] || exit 2
+  env -i PATH="$PATH" HOME="$HOME" "$BASH" "$0" </dev/null >/dev/null 2>&1 &
+  exec "$@"
+fi
+tool=$(command -v vmware-rpctool || command -v vmtoolsd || true)
+if [ -z "$tool" ]; then
+  for candidate in "/Library/Application Support/VMware Tools/vmware-rpctool" "/Library/Application Support/VMware Tools/vmware-tools-daemon"; do
+    if [ -x "$candidate" ]; then tool=$candidate; break; fi
+  done
+fi
+[ -x "$tool" ] || { echo 'Missing VMware Tools RPC client' >&2; exit 1; }
+while :; do
+  if values=$("$sample"); then
+    payload="$(date +%s):$(printf '%s' "$values" | tr '\n' ':')"
+  else
+    payload=idle
+  fi
+  case "$tool" in
+    *rpctool) "$tool" "info-set guestinfo.runnerMetrics $payload" ;;
+    *) "$tool" --cmd "info-set guestinfo.runnerMetrics $payload" ;;
+  esac
+  result=$?; [ "$1" = --once ] && exit "$result"
+  sleep "$delay"
+done

@@ -1,0 +1,203 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mount } from './ui-fixture.mjs'
+import { estimate, summarize, activity, category } from './src/model.js'
+import { parseEvents } from './events.mjs'
+const now = Date.now()
+const running = {
+  repo: 'browser',
+  status: 'in_progress',
+  name: 'Running test',
+  runner: 2,
+  id: 10,
+  step: 'Compiling',
+  created: now - 90000,
+  started: now - 60000,
+  sha: 'abc',
+}
+const queued = {
+  ...running,
+  id: 11,
+  runner: 0,
+  status: 'queued',
+  started: null,
+  name: 'Waiting build',
+}
+const data = {
+  host: {
+    ts: now,
+    svc: true,
+    vms: [
+      {
+        name: 'lucid-disposable-1',
+        cpu: 4,
+        memory: 4,
+        peak: 2432,
+        usage: { rss: 2048, swap: 0, level: 1 },
+      },
+    ],
+    history: [10, 12],
+    swap: 0,
+    capacity: { limit: 2, slots: { 1: { repo: 'browser', runner: 2 } } },
+  },
+  github: {
+    browser: { ts: now, jobs: [running, queued] },
+    lumen: { ts: now, jobs: [] },
+  },
+}
+
+const draw = () => mount([{ ...data, name: 'Pulsar', driver: 'tart' }])
+let ui = await draw()
+assert.match(ui.text(), /Running test.*Compiling.*2.00 GiB/)
+assert.equal(ui.get('[role=tab]'), null)
+assert.match(ui.text(), /1 waiting.*Waiting build/)
+assert.doesNotMatch(ui.get('#queue').textContent, /Running test/)
+ui.window.close()
+data.github.browser.jobs.pop()
+ui = await draw()
+assert.match(ui.text(), /0 waiting.*Queue clear/)
+ui.window.close()
+const finished = {
+  ...running,
+  status: 'success',
+  created: now - 120000,
+  started: now - 90000,
+  ended: now,
+}
+data.github.browser.jobs = [
+  finished,
+  { ...finished, id: 101, status: 'cancelled' },
+  { ...finished, id: 102, started: null },
+  { ...finished, id: 103, started: now - 180000 },
+]
+data.github.lumen.jobs = [{ ...finished, repo: 'lumen', created: now - 180000 }]
+
+ui = await draw()
+assert.doesNotMatch(ui.text(), /NaN|Infinity/)
+assert.match(ui.text(), /2 of 5/)
+for (const v of ['1m 0s', '1m 30s', '2m 30s']) assert.ok(ui.text().includes(v))
+await ui.click('[aria-label=Project] button:last-child')
+assert.match(ui.text(), /1 of 4/)
+assert.match(ui.text(), /30s/)
+ui.window.close()
+import { record } from './observations.mjs'
+import { cacheResult } from './signals.mjs'
+const db = { series: [], peaks: {} }
+data.host.vms[0].registration = 'browser-2'
+data.host.pressure = 'Warning'
+data.github.browser.jobs = [queued, running]
+record(db, data.host, data.github)
+data.host.vms = []
+record(db, data.host, data.github)
+assert.equal(db.peaks['browser-2'][0], 2432)
+assert.equal(activity(db.series, now, 1).at(-1).util, 25)
+assert.equal(activity(db.series, now).at(-1).pressure, 2)
+assert.equal(activity(db.series, now).at(-1).depth, 1)
+assert.equal(activity(db.series, now)[0].util, null)
+const c = data.host.capacity
+c.limit = 1
+const batch = [finished, running, queued, { ...queued, id: 12 }]
+assert.deepEqual(estimate(batch, data.host, now).get(11), {
+  start: 60000,
+  finish: 150000,
+})
+data.host.pressure = 'Normal'
+data.host.disk = 100
+c.blockedUntil = now + 10000
+assert.equal(estimate(batch, data.host, now).get(11).start, 40000)
+c.limit = 2
+assert.equal(estimate(batch, data.host, now).get(11).start, 30000)
+c.limit = 0
+assert.equal(estimate(batch, data.host, now).size, 0)
+assert.equal(
+  cacheResult('2026-12-22T12:00:00Z Cache restored successfully'),
+  'hit',
+)
+assert.equal(cacheResult('Cache not found for input keys: abc'), 'miss')
+assert.equal(cacheResult('Downloading cache'), 'unknown')
+assert.equal(
+  summarize([
+    finished,
+    { ...finished, cache: 'hit' },
+    { ...finished, cache: 'miss' },
+  ]).rate,
+  50,
+)
+data.metrics = db
+data.github.browser.jobs = Array.from({ length: 10 }, (_, i) => ({
+  ...finished,
+  id: i,
+  title: '<img onerror="x">',
+  pr: 42,
+}))
+
+ui = await draw()
+assert.equal(ui.get('img'), null)
+assert.match(ui.text(), /#42/)
+assert.match(ui.text(), /2.38 GiB/)
+await ui.click('#jobs section:last-child button:last-child')
+assert.match(ui.text(), /2 \/ 2/)
+
+const plot = ui.get('[role=slider]')
+assert.equal(plot.querySelector('[title]'), null)
+plot.getBoundingClientRect = () => ({ left: 0, width: 600 })
+plot.dispatchEvent(
+  new ui.window.MouseEvent('pointermove', { clientX: 599, bubbles: true }),
+)
+await new Promise((r) => setTimeout(r, 20))
+assert.match(
+  ui.get('[role=tooltip]').textContent,
+  /25%.*1 waiting.*Warning.*Samples2/,
+)
+function press(key) {
+  plot.dispatchEvent(
+    new ui.window.KeyboardEvent('keydown', { key, bubbles: true }),
+  )
+}
+press('Home')
+await new Promise((r) => setTimeout(r, 20))
+assert.match(ui.get('[role=tooltip]').textContent, /No data/)
+press('Escape')
+await new Promise((r) => setTimeout(r, 20))
+assert.equal(ui.get('[role=tooltip]'), null)
+await ui.click('[aria-label="Activity range"] button:last-child')
+assert.equal(ui.get('[role=slider]').getAttribute('aria-valuemax'), '143')
+ui.window.close()
+const stamp = new Date(now - 5000).toISOString()
+const events = parseEvents(
+  [
+    stamp + ' slot 1 browser queued job 42 runner 2',
+    "subprocess.CalledProcessError: Command '['./tart', 'exec', '-i', 'lucid-disposable-1', 'secret']' returned non-zero exit status 27.",
+    stamp + ' slot 1 VM worker exited 1',
+    stamp + ' slot 2 lumen intel-macos runner 81',
+    stamp + ' VM worker exited 2 setup error',
+    stamp + ' lumen GitHub API error returned 403 secret',
+    new Date(now - 90000000).toISOString() + ' fetch failed',
+  ],
+  now,
+  'ci',
+)
+assert.equal(events.length, 3)
+assert.doesNotMatch(JSON.stringify(events), /secret/)
+assert.equal(events[0].commandExit, 27)
+assert.equal(events[1].runner, 81)
+data.host.events = events
+ui = await draw()
+assert.equal(ui.get('#errors').open, false)
+await ui.click('.fleetGrid section button')
+assert.equal(ui.get('#errors').open, true)
+assert.match(
+  ui.text(),
+  /Worker exited with code 1.*tart exec returned exit code 27.*Runner 2.*Running test/,
+)
+assert.match(ui.text(), /Slot 2.*setup error/)
+assert.match(ui.text(), /HTTP 403/)
+await ui.click('[aria-label="Error type"] button:nth-child(2)')
+assert.doesNotMatch(ui.text(), /Worker exited/)
+ui.window.close()
+
+test('pooled and legacy Intel jobs share timing history', () => {
+  for (const label of ['lucid-macos-x64', 'quasar-macos', 'intel-macos'])
+    assert.equal(category({ name: 'test (' + label + ')' }), 'Intel tests')
+  assert.equal(category({ name: 'test (lucid-macos-arm64)' }), 'Tests')
+})
