@@ -2,6 +2,8 @@
 
 One read-only dashboard for disposable GitHub Actions runners on Apple Silicon (Tart) and Intel (VMware Fusion). Each machine has a health panel and two slots. The queue, job history, timings and cache statistics span all machines.
 
+The header shows the most recent GitHub App REST API quota shared by the hosts. The collector reads usage, remaining requests and the reset time from existing response headers. Snapshots older than two minutes are marked stale. For custom collectors, include an optional `quota` object on each repository snapshot with integer `used`, `remaining`, `limit`, `ts` and `reset` fields. Times are Unix milliseconds. Set `backoff` to the time collection will resume when paused.
+
 ## Run centrally
 
 Use Node.js 24 and an OpenSSH client on the monitoring machine. The React UI in `src/` uses StyleX and Vite. Install build dependencies with npm on this machine only.

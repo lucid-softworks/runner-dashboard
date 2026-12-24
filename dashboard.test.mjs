@@ -201,3 +201,43 @@ test('pooled and legacy Intel jobs share timing history', () => {
     assert.equal(category({ name: 'test (' + label + ')' }), 'Intel tests')
   assert.equal(category({ name: 'test (lucid-macos-arm64)' }), 'Tests')
 })
+
+test('show the newest shared API reading once and mark stale data', async () => {
+  const ts = Date.now()
+  const q = {
+    limit: 5000,
+    used: 4210,
+    remaining: 790,
+    ts: ts - 180000,
+    reset: ts + 600000,
+    backoff: ts + 600000,
+  }
+  const host = {
+    ...data,
+    name: 'Quasar',
+    driver: 'fusion',
+    github: {
+      lumen: { ...data.github.lumen, quota: q },
+      browser: {
+        ...data.github.browser,
+        quota: { ...q, ts: q.ts - 1000, used: 10, remaining: 4990 },
+      },
+    },
+  }
+  const view = await mount([host, { ...host, name: 'Pulsar', driver: 'tart' }])
+  try {
+    const row = view.get('[aria-label="GitHub API quota"]')
+    assert.equal(
+      view.window.document.querySelectorAll('[aria-label="GitHub API quota"]')
+        .length,
+      1,
+    )
+    assert.match(row.textContent, /4,210 \/ 5,000 used/)
+    assert.match(row.textContent, /790 remaining/)
+    assert.match(row.textContent, /Resets in/)
+    assert.match(row.textContent, /Collection paused/)
+    assert.match(row.textContent, /Last reading/)
+  } finally {
+    view.window.close()
+  }
+})
