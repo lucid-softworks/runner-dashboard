@@ -3,6 +3,8 @@
 One read-only dashboard for disposable GitHub Actions runners on Apple Silicon (Tart) and Intel (VMware Fusion). Each machine has a health panel and two slots. The queue, job history, timings and cache statistics span all machines.
 
 The header shows the most recent GitHub App REST API quota shared by the hosts. The collector reads usage, remaining requests and the reset time from existing response headers. Snapshots older than two minutes are marked stale. For custom collectors, include an optional `quota` object on each repository snapshot with integer `used`, `remaining`, `limit`, `ts` and `reset` fields. Times are Unix milliseconds. Set `backoff` to the time collection will resume when paused.
+The Lumen JIT cache panel shows the newest available main archive for each active macOS architecture. Its 24-hour restore rate counts completed JIT jobs with a known hit or miss. Intel disappears when it has no readings in that window. The collector samples up to 100 main caches every five minutes while quota allows. It shares only archive sizes and timestamps with the dashboard and marks readings stale after ten minutes.
+
 
 ## Run centrally
 

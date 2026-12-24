@@ -5,6 +5,7 @@ import './base.css'
 import { combine } from './model.js'
 import Fleet from './Fleet.jsx'
 import Quota from './Quota.jsx'
+import CacheHealth from './CacheHealth.jsx'
 import Activity from './Activity.jsx'
 import Errors, { incidents } from './Errors.jsx'
 import { Jobs, Queue } from './Jobs.jsx'
@@ -137,6 +138,7 @@ function Dashboard() {
               />
             </details>
           </section>
+          <CacheHealth {...{ hosts, jobs, now }} />
           <Activity {...{ hosts, now }} />
           <div id="jobs">
             <Jobs {...{ jobs, now }} />

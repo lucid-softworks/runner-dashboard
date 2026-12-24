@@ -241,3 +241,43 @@ test('show the newest shared API reading once and mark stale data', async () => 
     view.window.close()
   }
 })
+
+test('JIT cache health separates pools and ignores unknown, duplicate and expired restores', async () => {
+  const sample = ['hit', 'miss', 'unknown', 'hit'].map((cache, i) => ({
+    ...running,
+    name: 'test (lucid-macos-x64)',
+    repo: 'lumen',
+    id: 100 + i,
+    ended: now - (i === 3 ? 90000000 : 1000),
+    status: 'success',
+    cache,
+  }))
+  const host = {
+    ...data,
+    github: {
+      ...data.github,
+      lumen: {
+        ts: now,
+        jobs: sample,
+        cacheHealth: {
+          ts: now - 700000,
+          ARM64: { saved: now - 3600000, bytes: 2147483648 },
+        },
+      },
+    },
+  }
+  const view = await mount([
+    { ...host, name: 'A' },
+    { ...host, name: 'B' },
+  ])
+  try {
+    const panel = view.get('[aria-label="Lumen JIT cache"]').textContent
+    assert.match(panel, /Stale/)
+    assert.match(panel, /2.00 GiB/)
+    assert.match(panel, /No archive/)
+    assert.match(panel, /50% \(1\/2\)/)
+    assert.match(panel, /No readings/)
+  } finally {
+    view.window.close()
+  }
+})
