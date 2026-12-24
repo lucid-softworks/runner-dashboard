@@ -3,7 +3,7 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { fleet, response } from './fleet.mjs'
 import { connect } from './stream.mjs'
 import { read, save, record } from './observations.mjs'
-const page = readFileSync('index.html')
+const page = readFileSync('dist/index.html')
 const hosts = fleet(process.env.RUNNER_HOSTS)
 mkdirSync('state', { recursive: true, mode: 0o700 })
 for (const source of hosts) {

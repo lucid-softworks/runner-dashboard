@@ -2,4 +2,4 @@
 node = "24.22.3"
 
 [tasks.test]
-run = "node build.mjs && node --test *.test.mjs"
+run = "npm ci && npm test"

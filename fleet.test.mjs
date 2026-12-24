@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mount } from './ui-fixture.mjs'
 import { fleet, response } from './fleet.mjs'
 import { inventory, settings, fusionInfo } from './drivers.mjs'
 const sources = JSON.stringify([
@@ -78,9 +78,7 @@ test('one response includes unavailable hosts and omits connection details', () 
   assert.throws(() => fleet(sources.replace('a.local', '-oProxyCommand=x')))
   assert.throws(() => fleet(sources.replace('Mini', 'Pulsar')))
 })
-const { combine } = new Function(
-  readFileSync('model.js', 'utf8') + ';return {combine}',
-)()
+import { combine } from './model.js'
 test('fleet deduplicates jobs, retains per-runner peaks and estimates from eligible host only', () => {
   const now = Date.now()
   const source = (name, id, duration) => ({
@@ -139,7 +137,7 @@ test('fleet deduplicates jobs, retains per-runner peaks and estimates from eligi
     [1, 2, 3],
   )
 })
-test('both machines and both queues render together', () => {
+test('both machines and both queues render together', async () => {
   const now = Date.now()
   const hosts = ['tart', 'fusion'].map((driver, i) => ({
     driver,
@@ -183,25 +181,18 @@ test('both machines and both queues render together', () => {
       browser: { ts: now, jobs: [] },
     },
   }))
-  const elements = {}
-  const document = {
-    getElementById: (id) => (elements[id] ??= {}),
-    querySelectorAll: () => [],
+  const ui = await mount(hosts)
+  try {
+    assert.match(
+      ui.text(),
+      /Pulsar.*Quasar.*Linux.*Guest CPU.*Job RAM.*Memory stall 2[.]5%/,
+    )
+
+    assert.match(ui.text(), /job 0.*Pulsar.*job 1.*Quasar/)
+    assert.match(ui.text(), /2 waiting/)
+  } finally {
+    ui.window.close()
   }
-  const script = readFileSync('index.html', 'utf8')
-    .split('<script>')[1]
-    .split('</script>')[0]
-    .split('const prefix')[0]
-  new Function('document', 'hosts', script + ';data={hosts};render()')(
-    document,
-    hosts,
-  )
-  assert.match(
-    elements.machines.innerHTML,
-    /Pulsar.*Quasar.*Linux.*Guest CPU.*Job RAM.*Memory stall 2[.]5%/,
-  )
-  assert.match(elements.queue.innerHTML, /job 0.*Pulsar.*job 1.*Quasar/)
-  assert.equal(elements.waiting.textContent, '2 waiting')
 })
 test('planned host counts as neither a failure nor available capacity', () => {
   const planned = fleet(sources)[1]

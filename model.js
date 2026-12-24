@@ -1,6 +1,7 @@
 const hour = 3600000
 function category(j) {
-  if (/test-intel/i.test(j.name)) return 'Intel tests'
+  if (/test-intel|test \((?:intel|quasar)-macos/i.test(j.name))
+    return 'Intel tests'
   if (/package/i.test(j.name)) return 'Packaging'
   if (/build-intel/i.test(j.name)) return 'Intel build'
   return 'Tests'
@@ -178,3 +179,4 @@ function combine(hosts, now) {
   }
   return { jobs: [...latest.values()], online, used, limit, fresh }
 }
+export { hour, category, summarize, estimate, activity, combine }

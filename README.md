@@ -4,13 +4,13 @@ One read-only dashboard for disposable GitHub Actions runners on Apple Silicon (
 
 ## Run centrally
 
-Use Node.js 24 and an OpenSSH client on the monitoring machine. No npm dependencies are required.
+Use Node.js 24 and an OpenSSH client on the monitoring machine. The React UI uses StyleX and Vite. Install build dependencies with npm on this machine only.
 
 ```sh
 cp .env.example .env
 # Edit .env to use your SSH config aliases and host names.
-node build.mjs
-node --test *.test.mjs
+npm ci
+npm test
 node --env-file=.env dashboard.mjs
 ```
 
@@ -34,7 +34,11 @@ The combined queue lists waiting jobs only. Start estimates use the eligible mac
 
 ## Development
 
-Run node build.mjs after editing template.html, model.js or app.js. The generated index.html and local files are ignored. Run node --test *.test.mjs from the repository root. The tests use synthetic data without network access or VM software.
+Run `npm run dev` with the dashboard service running for live updates, or `npm test` for the production build and offline tests. Deploy the generated `dist/index.html` alongside the Node service, preserving the dist directory. The single file includes scripts and styles. Update any pinned SSH probe digest when changing probe dependencies.
+
+Use Fleet for VM details, Queue for waiting jobs, Activity for the last hour or day, Jobs for timings and history, and Errors for controller and collector events from the last 24 hours. Select a host’s error count to expand the error list with that host selected. Hover or tap the chart, or focus it and press the arrow keys, Home or End. Escape dismisses the tooltip.
+
+Errors include only recognized event fields, never raw logs. Runner IDs link to assigned jobs. A queued request without a matching assignment is marked unconfirmed. Collectors running on a separate host require a local log feed for their errors to appear.
 
 ## Fleet preview
 
@@ -44,7 +48,7 @@ Synthetic jobs illustrate two connected machines. Quasar is a simulated source i
 
 ## Fusion guest telemetry
 
-Build with `node build.mjs` on the central machine. Copy the generated `guest.sh` to `/usr/local/bin/runner-metrics` in each clean Fusion base image, mode 0755. Install VMware Tools for macOS or open-vm-tools and procps for Linux. Verify that the unprivileged runner user can publish GuestInfo values. Leave the host and network isolation settings intact.
+Build with `npm run build` on the central machine. Copy the generated `guest.sh` to `/usr/local/bin/runner-metrics` in each clean Fusion base image, mode 0755. Install VMware Tools for macOS or open-vm-tools and procps for Linux. Verify that the unprivileged runner user can publish GuestInfo values. Leave the host and network isolation settings intact.
 
 In the guest startup script, wrap the existing single-use runner launch. The publisher runs in the background until the disposable VM is destroyed. It needs no Node installation, credentials or network listener.
 

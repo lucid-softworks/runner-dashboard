@@ -1,19 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-const elements = {}
-const document = {
-  getElementById: (id) => (elements[id] ??= {}),
-  querySelectorAll: () => [],
-}
-const script = readFileSync('index.html', 'utf8')
-  .split('<script>')[1]
-  .split('</script>')[0]
-  .split('const prefix')[0]
-const draw = new Function(
-  'document',
-  'fixture',
-  script + '; data={hosts:[{...fixture,name:"Pulsar",driver:"tart"}]};render()',
-)
+import { mount } from './ui-fixture.mjs'
+import { estimate, summarize, activity } from './model.js'
+import { parseEvents } from './events.mjs'
 const now = Date.now()
 const running = {
   repo: 'browser',
@@ -56,21 +44,18 @@ const data = {
     lumen: { ts: now, jobs: [] },
   },
 }
-draw(document, data)
-assert.match(elements.machines.innerHTML, /Running test/)
-assert.match(elements.machines.innerHTML, /Compiling/)
-assert.match(elements.machines.innerHTML, /2.00 GiB/)
-assert.match(elements.queue.innerHTML, /Waiting build/)
-assert.doesNotMatch(elements.queue.innerHTML, /Running test/)
-assert.equal(elements.waiting.textContent, '1 waiting')
+
+const draw = () => mount([{ ...data, name: 'Pulsar', driver: 'tart' }])
+let ui = await draw()
+assert.match(ui.text(), /Running test.*Compiling.*2.00 GiB/)
+assert.equal(ui.get('[role=tab]'), null)
+assert.match(ui.text(), /1 waiting.*Waiting build/)
+assert.doesNotMatch(ui.get('#queue').textContent, /Running test/)
+ui.window.close()
 data.github.browser.jobs.pop()
-draw(document, data)
-assert.match(elements.queue.innerHTML, /Queue clear/)
-assert.equal(elements.waiting.textContent, '0 waiting')
-console.log(
-  'Active VM details, memory, waiting-only queue and empty state passed',
-)
-assert.doesNotMatch(elements.timings.innerHTML, /NaN|Infinity/)
+ui = await draw()
+assert.match(ui.text(), /0 waiting.*Queue clear/)
+ui.window.close()
 const finished = {
   ...running,
   status: 'success',
@@ -85,25 +70,17 @@ data.github.browser.jobs = [
   { ...finished, id: 103, started: now - 180000 },
 ]
 data.github.lumen.jobs = [{ ...finished, repo: 'lumen', created: now - 180000 }]
-draw(document, data)
-assert.match(elements.sample.textContent, /2 of 5/)
-assert.match(elements.timings.innerHTML, /td>1m 0s/)
-assert.match(elements.timings.innerHTML, /td>1m 30s/)
-assert.match(elements.timings.innerHTML, /td>2m 30s/)
-new Function(
-  'document',
-  'fixture',
-  script +
-    ';data={hosts:[{...fixture,name:"Pulsar",driver:"tart"}]};opts.filter="browser";render()',
-)(document, data)
-assert.match(elements.sample.textContent, /1 of 4/)
-assert.match(elements.timings.innerHTML, /td>30s/)
-console.log('Timing averages, filters and exclusions passed')
+
+ui = await draw()
+assert.doesNotMatch(ui.text(), /NaN|Infinity/)
+assert.match(ui.text(), /2 of 5/)
+for (const v of ['1m 0s', '1m 30s', '2m 30s']) assert.ok(ui.text().includes(v))
+await ui.click('[aria-label=Project] button:last-child')
+assert.match(ui.text(), /1 of 4/)
+assert.match(ui.text(), /30s/)
+ui.window.close()
 import { record } from './observations.mjs'
 import { cacheResult } from './signals.mjs'
-const { estimate, summarize, activity } = new Function(
-  readFileSync('model.js', 'utf8') + '; return {estimate,summarize,activity}',
-)()
 const db = { series: [], peaks: {} }
 data.host.vms[0].registration = 'browser-2'
 data.host.pressure = 'Warning'
@@ -152,12 +129,68 @@ data.github.browser.jobs = Array.from({ length: 10 }, (_, i) => ({
   title: '<img onerror="x">',
   pr: 42,
 }))
-draw(document, data)
-assert.doesNotMatch(elements.jobs.innerHTML, /<img/)
-assert.match(elements.jobs.innerHTML, /#42/)
-assert.match(elements.jobs.innerHTML, /2.38 GiB/)
-elements.next.onclick()
-assert.equal(elements.page.textContent, '2 / 2')
-console.log(
-  'Activity, peaks, ETA, pressure, cache, safe PR labels and pagination passed',
+
+ui = await draw()
+assert.equal(ui.get('img'), null)
+assert.match(ui.text(), /#42/)
+assert.match(ui.text(), /2.38 GiB/)
+await ui.click('#jobs section:last-child button:last-child')
+assert.match(ui.text(), /2 \/ 2/)
+
+const plot = ui.get('[role=slider]')
+assert.equal(plot.querySelector('[title]'), null)
+plot.getBoundingClientRect = () => ({ left: 0, width: 600 })
+plot.dispatchEvent(
+  new ui.window.MouseEvent('pointermove', { clientX: 599, bubbles: true }),
 )
+await new Promise((r) => setTimeout(r, 20))
+assert.match(
+  ui.get('[role=tooltip]').textContent,
+  /25%.*1 waiting.*Warning.*Samples2/,
+)
+function press(key) {
+  plot.dispatchEvent(
+    new ui.window.KeyboardEvent('keydown', { key, bubbles: true }),
+  )
+}
+press('Home')
+await new Promise((r) => setTimeout(r, 20))
+assert.match(ui.get('[role=tooltip]').textContent, /No data/)
+press('Escape')
+await new Promise((r) => setTimeout(r, 20))
+assert.equal(ui.get('[role=tooltip]'), null)
+await ui.click('[aria-label="Activity range"] button:last-child')
+assert.equal(ui.get('[role=slider]').getAttribute('aria-valuemax'), '143')
+ui.window.close()
+const stamp = new Date(now - 5000).toISOString()
+const events = parseEvents(
+  [
+    stamp + ' slot 1 browser queued job 42 runner 2',
+    "subprocess.CalledProcessError: Command '['./tart', 'exec', '-i', 'lucid-disposable-1', 'secret']' returned non-zero exit status 27.",
+    stamp + ' slot 1 VM worker exited 1',
+    stamp + ' slot 2 lumen intel-macos runner 81',
+    stamp + ' VM worker exited 2 setup error',
+    stamp + ' lumen GitHub API error returned 403 secret',
+    new Date(now - 90000000).toISOString() + ' fetch failed',
+  ],
+  now,
+  'ci',
+)
+assert.equal(events.length, 3)
+assert.doesNotMatch(JSON.stringify(events), /secret/)
+assert.equal(events[0].commandExit, 27)
+assert.equal(events[1].runner, 81)
+data.host.events = events
+ui = await draw()
+assert.equal(ui.get('#errors').open, false)
+await ui.click('.fleetGrid section button')
+assert.equal(ui.get('#errors').open, true)
+assert.match(
+  ui.text(),
+  /Worker exited with code 1.*tart exec returned exit code 27.*Runner 2.*Running test/,
+)
+assert.match(ui.text(), /Slot 2.*setup error/)
+assert.match(ui.text(), /HTTP 403/)
+await ui.click('[aria-label="Error type"] button:nth-child(2)')
+assert.doesNotMatch(ui.text(), /Worker exited/)
+ui.window.close()

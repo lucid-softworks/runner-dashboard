@@ -1,3 +1,4 @@
+import { parseEvents } from './events.mjs'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 export function read(file, fallback) {
@@ -19,26 +20,7 @@ export function events(now, prefix = 'pulsar') {
         homedir() + '/Library/Logs/' + prefix + '-' + source + '.log',
         'utf8',
       ).split('\n')
-      for (const line of lines) {
-        const ts = Date.parse(line.slice(0, 24))
-        if (!Number.isFinite(ts) || ts < now - 86400000) continue
-        let type
-        if (/VM boot failed/.test(line)) type = 'boot'
-        else if (
-          /returned [45]\d\d|fetch failed|timed out|TimeoutError|aborted due to timeout|GitHub API error/.test(
-            line,
-          )
-        )
-          type = 'api'
-        else if (/VM worker exited/.test(line)) type = 'worker'
-        if (type)
-          out.push({
-            ts,
-            type,
-            source,
-            code: line.match(/returned ([45]\d\d)/)?.[1],
-          })
-      }
+      out.push(...parseEvents(lines, now, source))
     } catch {}
   }
   return out.sort((a, b) => b.ts - a.ts)
