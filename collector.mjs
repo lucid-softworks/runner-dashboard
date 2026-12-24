@@ -1,3 +1,5 @@
+import { sampleQuota } from './quota.mjs'
+let quota
 import { createPrivateKey, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -38,6 +40,7 @@ async function api(token, path, method = 'GET', body) {
     },
     body: body && JSON.stringify(body),
   })
+  if (path.includes('/actions/')) quota = sampleQuota(response.headers) ?? quota
   if (!response.ok)
     throw Error(method + ' ' + path + ' returned ' + response.status)
   return response.status === 204 ? null : response.json()
@@ -285,6 +288,7 @@ for (;;) {
   for (const [k, v] of Object.entries(metadata))
     if (v.ts < since()) delete metadata[k]
   save('metadata.json', metadata)
+  if (quota) for (const row of Object.values(state)) row.quota = quota
   save('jobs.json', state)
   pass++
   await sleep(30000)

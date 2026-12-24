@@ -4,6 +4,7 @@ import * as stylex from '@stylexjs/stylex'
 import './base.css'
 import { combine } from './model.js'
 import Fleet from './Fleet.jsx'
+import Quota from './Quota.jsx'
 import Activity from './Activity.jsx'
 import Errors, { incidents } from './Errors.jsx'
 import { Jobs, Queue } from './Jobs.jsx'
@@ -119,6 +120,7 @@ function Dashboard() {
               {waiting.length} waiting{!fresh && ' · partial'}
             </span>
           </div>
+          <Quota hosts={hosts} now={now} />
           <Fleet {...{ hosts, events, now, showErrors }} />
           <Queue {...{ waiting, fresh, now }} />
           <section>
