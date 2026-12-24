@@ -1,0 +1,15 @@
+index.html
+.env*
+!.env.example
+*.pem
+app-id
+*.log
+*.new
+jobs.json
+slots.json
+metadata.json
+telemetry.json
+backup/
+node_modules/
+.DS_Store
+state/
