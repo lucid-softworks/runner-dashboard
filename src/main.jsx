@@ -5,6 +5,7 @@ import './base.css'
 import { combine } from './model.js'
 import Fleet from './Fleet.jsx'
 import Quota from './Quota.jsx'
+import Collector from './Collector.jsx'
 import CacheHealth from './CacheHealth.jsx'
 import Activity from './Activity.jsx'
 import Errors, { incidents } from './Errors.jsx'
@@ -123,6 +124,7 @@ function Dashboard() {
           </div>
           <Quota hosts={hosts} now={now} />
           <Fleet {...{ hosts, events, now, showErrors }} />
+          <Collector {...{ hosts, now }} />
           <Queue {...{ waiting, fresh, now }} />
           <section>
             <details id="errors">

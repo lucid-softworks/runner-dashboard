@@ -1,3 +1,6 @@
+import { collect } from './progress.mjs'
+import { approvalSampler } from './approvals.mjs'
+const sampleApprovals = approvalSampler()
 import { cacheSampler } from './cache-health.mjs'
 const sampleCaches = cacheSampler()
 import { sampleQuota } from './quota.mjs'
@@ -169,7 +172,7 @@ async function apiPublic(path) {
   if (!response.ok) throw Error('returned ' + response.status)
   return response.json()
 }
-const known = new Map()
+
 async function refresh(repo, full) {
   const files =
     repo === 'lumen'
@@ -179,87 +182,44 @@ async function refresh(repo, full) {
       : driver === 'fusion'
         ? ['desktop.yml', 'ci.yml']
         : ['desktop.yml']
-  const byId = new Map(
-    (state[repo]?.jobs || [])
-      .filter((j) => j.ended >= since())
-      .map((j) => [j.id, j]),
-  )
-  const runs = new Map()
-  async function load(filter) {
-    for (const file of files)
-      for (let page = 1; page <= 10; page++) {
-        const { workflow_runs: batch } = await actions(
-          repo,
-          'workflows/' +
-            file +
-            '/runs?per_page=100&page=' +
-            page +
-            '&' +
-            filter,
-        )
-        for (const run of batch)
-          if (
-            run.conclusion !== 'skipped' &&
-            Date.parse(run.updated_at) >= since()
-          )
-            runs.set(run.id, run)
-        if (batch.length < 100) break
-      }
-  }
-  const from = full
-    ? since()
-    : Math.max(since(), (state[repo]?.ts || 0) - 600000)
-  await load(
-    'created=' + encodeURIComponent('>=' + new Date(from).toISOString()),
-  )
-  if (!full) {
-    for (const status of ['queued', 'in_progress'])
-      await load('status=' + status)
-    for (const job of state[repo]?.jobs || []) {
-      if (!job.ended && !runs.has(job.run))
-        runs.set(job.run, await actions(repo, 'runs/' + job.run))
-    }
-  }
-  for (const run of runs.values()) {
-    const key = repo + '-' + run.id + '-' + run.run_attempt
-    const prior = known.get(key)
-    if (prior && prior === run.updated_at && run.status === 'completed')
-      continue
-    const { jobs } = await actions(
-      repo,
-      'runs/' + run.id + '/jobs?per_page=100',
-    )
-    const matches = jobs.filter(
-      (j) =>
-        j.labels.some(
+  const { jobs, ...progress } = await collect({
+    repo,
+    previous: state[repo] || { jobs: [] },
+    actions,
+    files,
+    since: since(),
+    issue,
+    discover: full,
+    async normalize(run, j) {
+      if (
+        !j.labels.some(
           (l) =>
             labels.includes(l) || (driver === 'tart' && /^pulsar-\d+$/.test(l)),
-        ) && j.conclusion !== 'skipped',
-    )
-    if (matches.length) {
+        )
+      )
+        return
       try {
         await lookup(repo, run)
       } catch (e) {
         issue(repo, e)
       }
-      for (const j of matches) {
-        const row = normalize(repo, run, j)
-        row.platform = j.labels.find((l) => labels.includes(l))
-        if (!row.ended || row.ended >= since()) byId.set(j.id, row)
+      return {
+        ...normalize(repo, run, j),
+        platform: j.labels.find((l) => labels.includes(l)),
       }
-    }
-    if (run.status === 'completed') known.set(key, run.updated_at)
-  }
-  if (known.size > 2000) known.clear()
-  const jobs = [...byId.values()]
+    },
+  })
+  let restored = false
   for (const j of jobs) {
     const key = 'cache-' + j.id
     if (
+      !restored &&
       j.ended &&
       j.cache === 'unknown' &&
       (!metadata[key] || (metadata[key].retry || Infinity) < Date.now())
     ) {
       try {
+        restored = true
         metadata[key] = { ts: Date.now(), value: await restore(repo, j.id) }
       } catch (e) {
         issue(repo, e)
@@ -274,22 +234,46 @@ async function refresh(repo, full) {
     if (!j.pr && metadata['pr-' + repo + '-' + j.run]?.number)
       j.pr = metadata['pr-' + repo + '-' + j.run].number
   }
-  return { ts: Date.now(), jobs, cacheHealth: state[repo]?.cacheHealth }
+  return {
+    ...progress,
+    jobs,
+    approvals: state[repo]?.approvals,
+    cacheHealth: state[repo]?.cacheHealth,
+  }
 }
 let pass = 0
 for (;;) {
   await Promise.all(
     repos.map(async (repo) => {
       try {
-        state[repo] = await refresh(repo, pass % 60 === 0 || !state[repo]?.ts)
+        state[repo] = await refresh(repo, pass % 12 === 0 || !state[repo]?.ts)
       } catch (e) {
         issue(repo, e)
       }
     }),
   )
+  // Make scheduling data available before lower-priority inventory requests.
+  if (quota) for (const row of Object.values(state)) row.quota = quota
+  save('jobs.json', state)
   for (const [k, v] of Object.entries(metadata))
     if (v.ts < since()) delete metadata[k]
   save('metadata.json', metadata)
+  for (const repo of repos)
+    if (!quota || quota.remaining > 800)
+      await sampleApprovals(
+        repo,
+        actions,
+        (page) =>
+          apiPublic(
+            'repos/' +
+              owner +
+              '/' +
+              repo +
+              '/pulls?state=open&sort=updated&direction=desc&per_page=100&page=' +
+              page,
+          ),
+        [state],
+      ).catch((e) => issue(repo, e))
   if (!quota || quota.remaining > 800)
     await sampleCaches(actions, [state]).catch((e) => issue('lumen', e))
   if (quota) for (const row of Object.values(state)) row.quota = quota
