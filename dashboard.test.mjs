@@ -281,3 +281,56 @@ test('JIT cache health separates pools and ignores unknown, duplicate and expire
     view.window.close()
   }
 })
+
+test('stalled feeds flag the last known count without hiding healthy jobs or duplicating approvals', async () => {
+  const host = {
+    ...data,
+    github: {
+      browser: { ts: now - 86400000, jobs: [queued] },
+      lumen: {
+        ts: now,
+        jobs: [{ ...queued, id: 42, repo: 'lumen', name: 'Healthy queue' }],
+        approvals: {
+          ts: now,
+          items: [{ pr: 123, count: 6, created: now - 3600000 }],
+        },
+      },
+    },
+  }
+  const view = await mount([
+    { ...host, name: 'Pulsar' },
+    { ...host, name: 'Quasar' },
+  ])
+  try {
+    assert.match(view.text(), /Browser collector stalled/)
+    assert.match(view.text(), /1 waiting then/)
+    assert.match(view.get('#queue').textContent, /Healthy queue/)
+    assert.doesNotMatch(view.get('#queue').textContent, /Waiting build/)
+    assert.equal(
+      view.window.document.querySelectorAll('a[href$="/pull/123/checks"]')
+        .length,
+      1,
+    )
+    assert.match(view.text(), /6 workflows/)
+  } finally {
+    view.window.close()
+  }
+})
+test('an incomplete scan never reports an empty queue as clear', async () => {
+  const view = await mount([
+    {
+      ...data,
+      name: 'Pulsar',
+      github: {
+        ...data.github,
+        browser: { ts: now, jobs: [], partial: true, unchecked: 80 },
+      },
+    },
+  ])
+  try {
+    assert.match(view.text(), /80 workflow runs still to check/)
+    assert.doesNotMatch(view.text(), /Queue clear/)
+  } finally {
+    view.window.close()
+  }
+})

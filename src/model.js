@@ -140,9 +140,12 @@ function combine(hosts, now) {
   for (const { host, github = {}, metrics, name, pending } of hosts) {
     if (pending) continue
     const up = host && now - host.ts < 20000
-    const synced =
-      up && ['browser', 'lumen'].every((k) => now - github[k]?.ts < 120000)
-    if (!synced) fresh = false
+    const complete =
+      up &&
+      ['browser', 'lumen'].every(
+        (k) => now - github[k]?.ts < 120000 && !github[k]?.partial,
+      )
+    if (!complete) fresh = false
     if (up) {
       online++
       used += host.vms.length
@@ -151,6 +154,7 @@ function combine(hosts, now) {
     const local = Object.values(github).flatMap((r) => r.jobs)
     const base = Math.max(...Object.values(github).map((r) => r.ts))
     for (const job of local) {
+      const synced = up && now - github[job.repo]?.ts < 120000
       if (!job.ended && !synced) continue
       const key = job.repo + '-' + job.id
       const prior = latest.get(key)
