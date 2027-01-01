@@ -1,15 +1,41 @@
 import { useState } from 'react'
 import { clock, Job, Table, Options, fmt, cap, gib } from './common.jsx'
 import { summarize, category, hour } from './model.js'
-export function Queue({ waiting, now, fresh }) {
+export function Queue({ waiting, now, fresh, unsupported = [] }) {
   return (
     <section id="queue">
       <div className="bar">
         <h2>Queue</h2>
         <span className="badge blue">
-          {waiting.length} waiting{!fresh && ' · partial'}
+          {waiting.length} waiting
+          {unsupported.length > 0 &&
+            ' · ' + unsupported.length + ' unsupported'}
+          {!fresh && ' · partial'}
         </span>
       </div>
+      {unsupported.length > 0 && (
+        <div role="status">
+          <span className="badge warn">Unsupported runner labels</span>
+          <p>No configured pool matches all requested labels.</p>
+          {unsupported.map((j) => (
+            <p key={j.repo + j.id} className="unsupported">
+              <a
+                href={
+                  'https://github.com/lucid-softworks/' +
+                  j.repo +
+                  '/actions/runs/' +
+                  j.run +
+                  '/job/' +
+                  j.id
+                }
+              >
+                {cap(j.repo)} job #{j.id}
+              </a>{' '}
+              · <code>{j.labels.join(', ')}</code>
+            </p>
+          ))}
+        </div>
+      )}
       {waiting.length ? (
         <>
           <Table
@@ -33,9 +59,11 @@ export function Queue({ waiting, now, fresh }) {
         </>
       ) : (
         <p className="empty">
-          {fresh
-            ? 'Queue clear'
-            : 'No known waiting jobs · incomplete coverage'}
+          {unsupported.length
+            ? 'No runnable jobs waiting'
+            : fresh
+              ? 'Queue clear'
+              : 'No known waiting jobs · incomplete coverage'}
         </p>
       )}
     </section>

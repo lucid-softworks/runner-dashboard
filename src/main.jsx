@@ -75,6 +75,23 @@ function Dashboard() {
   const waiting = jobs
     .filter((j) => !j.ended && j.status === 'queued')
     .sort((a, b) => a.created - b.created || a.id - b.id)
+  const unsupported = new Map()
+  for (const h of hosts)
+    for (const repo of ['lumen', 'browser']) {
+      const row = h.github?.[repo]
+      if (
+        !row ||
+        h.pending ||
+        now - row.ts >= 120000 ||
+        !h.host ||
+        now - h.host.ts >= 20000
+      )
+        continue
+      for (const job of row.unsupported || []) {
+        if (Number.isSafeInteger(job.id) && Number.isSafeInteger(job.run))
+          unsupported.set(repo + '-' + job.id, { ...job, repo })
+      }
+    }
   const events = incidents(hosts, now)
   return (
     <main>
@@ -119,13 +136,19 @@ function Dashboard() {
             </span>
             <span>{limit} slots enabled</span>
             <span>
-              {waiting.length} waiting{!fresh && ' · partial'}
+              {waiting.length} waiting
+              {unsupported.size > 0 &&
+                ' · ' + unsupported.size + ' unsupported'}
+              {!fresh && ' · partial'}
             </span>
           </div>
           <Quota hosts={hosts} now={now} />
           <Fleet {...{ hosts, events, now, showErrors }} />
           <Collector {...{ hosts, now }} />
-          <Queue {...{ waiting, fresh, now }} />
+          <Queue
+            {...{ waiting, fresh, now }}
+            unsupported={[...unsupported.values()]}
+          />
           <section>
             <details id="errors">
               <summary>

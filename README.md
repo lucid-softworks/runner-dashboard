@@ -2,6 +2,8 @@
 
 One read-only dashboard for disposable GitHub Actions runners on Apple Silicon (Tart) and Intel (VMware Fusion). Each machine has a health panel and two slots. The queue, job history, timings and cache statistics span all machines.
 
+All workflows in `lucid-softworks/lumen` and `lucid-softworks/browser` are eligible, including reusable workflows called by releases. A single runner pool must advertise every requested label. The collector ignores GitHub-hosted jobs and lists unmatched queued `lucid-*` requests separately under **Unsupported runner labels**, with a link to the job. These entries never create runner demand.
+
 The collector prioritizes the two oldest queued runs and two running workflows per repository. It rotates through other active runs in batches of up to eight total and saves progress with the jobs. GitHub decides which job a registered runner receives. Partial scans report how many runs still need inspection. A feed older than two minutes shows its last known count separately so other repositories can keep reporting live jobs.
 
 Awaiting approval lists workflow runs blocked on the current head of an open PR. The collector checks up to 100 recent approval requests and 300 open PRs per repository every five minutes. The dashboard flags incomplete or stale readings. The collector never grants approval. They do not count as queued jobs.

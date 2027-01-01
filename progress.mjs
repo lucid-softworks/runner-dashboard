@@ -31,17 +31,17 @@ export async function collect({
   repo,
   previous,
   actions,
-  files,
   since,
   normalize,
   issue,
   discover,
   now = Date.now(),
 }) {
+  if (!['browser', 'lumen'].includes(repo)) throw Error('Unexpected repository')
   const runs = new Map()
   const scans = { ...previous.scans }
   const rows = new Map(
-    previous.jobs
+    [...previous.jobs, ...(previous.unsupported || [])]
       .filter((j) => j.ended >= since || !j.ended)
       .map((j) => [j.id, j]),
   )
@@ -53,7 +53,6 @@ export async function collect({
       )
       for (const run of list)
         if (
-          files.some((f) => run.path === '.github/workflows/' + f) &&
           run.conclusion !== 'skipped' &&
           run.conclusion !== 'action_required'
         )
@@ -137,7 +136,8 @@ export async function collect({
   // Never present yesterday's job as current while rotating through the backlog.
   for (const [id, j] of rows) if (!j.ended && !scans[j.run]) rows.delete(id)
   return {
-    jobs: [...rows.values()],
+    jobs: [...rows.values()].filter((j) => !j.unsupported),
+    unsupported: [...rows.values()].filter((j) => j.unsupported),
     scans,
     pendingRuns: pending,
     unchecked,
