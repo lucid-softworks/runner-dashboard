@@ -361,3 +361,7 @@ summary::marker {
 summary strong {
   margin-inline: 6px 10px;
 }
+
+.unsupported {
+  overflow-wrap: anywhere;
+}

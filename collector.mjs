@@ -1,3 +1,4 @@
+import { matchPool, unsupportedJob } from './routing.mjs'
 import { collect } from './progress.mjs'
 import { approvalSampler } from './approvals.mjs'
 const sampleApprovals = approvalSampler()
@@ -174,30 +175,30 @@ async function apiPublic(path) {
 }
 
 async function refresh(repo, full) {
-  const files =
-    repo === 'lumen'
-      ? driver === 'fusion'
-        ? ['jit.yml', 'nightly.yml', 'release.yml']
-        : ['jit.yml']
-      : driver === 'fusion'
-        ? ['desktop.yml', 'ci.yml']
-        : ['desktop.yml']
+  const fusion =
+    driver === 'fusion' ? labels : settings({ DRIVER: 'fusion' }).labels
+  const pools = {
+    arm: driver === 'tart' ? labels : settings({ DRIVER: 'tart' }).labels,
+    linux: fusion.filter((l) => l.includes('linux')),
+    mac: fusion.filter((l) => !l.includes('linux')),
+  }
   const { jobs, ...progress } = await collect({
     repo,
     previous: state[repo] || { jobs: [] },
     actions,
-    files,
     since: since(),
     issue,
     discover: full,
     async normalize(run, j) {
-      if (
-        !j.labels.some(
-          (l) =>
-            labels.includes(l) || (driver === 'tart' && /^pulsar-\d+$/.test(l)),
+      const pool = matchPool(repo, j.labels, pools)
+      if (!pool) {
+        if (
+          driver !== 'tart' ||
+          !j.labels?.length ||
+          !j.labels?.every((l) => /^pulsar-\d+$/.test(l))
         )
-      )
-        return
+          return unsupportedJob(run, j)
+      } else if ((driver === 'tart') !== (pool === 'arm')) return
       try {
         await lookup(repo, run)
       } catch (e) {
@@ -205,7 +206,7 @@ async function refresh(repo, full) {
       }
       return {
         ...normalize(repo, run, j),
-        platform: j.labels.find((l) => labels.includes(l)),
+        platform: j.labels[0],
       }
     },
   })

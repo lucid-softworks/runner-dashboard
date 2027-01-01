@@ -14,7 +14,6 @@ function fixture() {
     repo: 'browser',
     previous: { jobs: [] },
     since: 0,
-    files: ['desktop.yml'],
     issue() {},
     normalize: (_, j) => j,
     async actions(_, path) {
@@ -72,4 +71,68 @@ test('a completely failed scan leaves the last good timestamp intact', async () 
   assert.equal(result.ts, 100)
   assert.equal(result.partial, true)
   assert.equal(result.jobs.length, 0)
+})
+
+import { matchPool, unsupportedJob } from './routing.mjs'
+test('release and custom workflow jobs route by all labels in either authorized repository', async () => {
+  const pools = {
+    arm: ['lucid-macos-arm64', 'pulsar-macos'],
+    linux: ['lucid-linux-x64'],
+  }
+  for (const repo of ['lumen', 'browser']) {
+    const { options } = fixture()
+    options.repo = repo
+    options.actions = async (_, path) => {
+      if (path.includes('status='))
+        return {
+          workflow_runs: path.includes('status=queued')
+            ? ['release', 'other'].map((file, id) => ({
+                id: id + 1,
+                path: '.github/workflows/' + file + '.yml',
+                status: 'queued',
+                created_at,
+              }))
+            : [],
+        }
+      return {
+        jobs: [
+          ['LUCID-macos-arm64'],
+          ['ubuntu-latest'],
+          ['lucid-macos-arm64', 'gpu'],
+          ['lucid-typo'],
+          ['lucid-linux-x64'],
+        ].map((labels, i) => ({
+          id: i + (path.startsWith('runs/1/') ? 10 : 20),
+          status: 'queued',
+          labels,
+        })),
+      }
+    }
+    options.normalize = (run, j) => {
+      const pool = matchPool(repo, j.labels, pools)
+      return pool ? { id: j.id, run: run.id, pool } : unsupportedJob(run, j)
+    }
+    const result = await collect(options)
+    assert.deepEqual(
+      result.jobs.map((j) => j.pool),
+      ['arm', 'linux', 'arm', 'linux'],
+    )
+    assert.deepEqual(
+      result.unsupported.map((j) => j.id),
+      [12, 13, 22, 23],
+    )
+    options.previous = result
+    options.actions = async (_, path) =>
+      path.includes('status=')
+        ? { workflow_runs: [] }
+        : path.includes('/jobs?')
+          ? { jobs: [] }
+          : { id: 1, status: 'completed' }
+    assert.deepEqual((await collect(options)).unsupported, [])
+  }
+  assert.equal(matchPool('outside', ['lucid-macos-arm64'], pools), undefined)
+  await assert.rejects(
+    collect({ ...fixture().options, repo: 'outside' }),
+    /Unexpected repository/,
+  )
 })

@@ -334,3 +334,34 @@ test('an incomplete scan never reports an empty queue as clear', async () => {
     view.window.close()
   }
 })
+
+test('unsupported requests link to the job once without reporting a clear queue', async () => {
+  const host = {
+    ...data,
+    github: {
+      ...data.github,
+      browser: {
+        ts: now,
+        jobs: [],
+        unsupported: [{ id: 333, run: 123, labels: ['lucid-typo'] }],
+      },
+    },
+  }
+  const view = await mount([
+    { ...host, name: 'Pulsar' },
+    { ...host, name: 'Quasar' },
+  ])
+  try {
+    assert.match(view.get('#queue').textContent, /Unsupported runner labels/)
+    assert.match(view.get('#queue').textContent, /lucid-typo/)
+    assert.doesNotMatch(view.get('#queue').textContent, /Queue clear/)
+    assert.equal(
+      view.window.document.querySelectorAll(
+        'a[href="https://github.com/lucid-softworks/browser/actions/runs/123/job/333"]',
+      ).length,
+      1,
+    )
+  } finally {
+    view.window.close()
+  }
+})
